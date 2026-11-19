@@ -1,0 +1,49 @@
+# Testi mostrati nella scheda Configurazione di Home Assistant.
+configuration:
+  GATEWAY_ID:
+    name: ID gateway
+    description: Esempio gateway-01. Mantieni lo stesso ID negli aggiornamenti. IoT Hub lo usa anche come ID dispositivo se lasci vuoto quel campo.
+  LOCAL_BROKER:
+    name: Broker locale in ingresso
+    description: Esempio core-mosquitto. Usa l’host MQTT su cui pubblica Zigbee2MQTT. Inserisci solo il nome host o l’indirizzo IP.
+  LOCAL_PORT:
+    name: Porta del broker locale
+    description: Esempio 1883 per Mosquitto su Home Assistant. Usa la porta indicata in mqtt.server in Zigbee2MQTT.
+  LOCAL_USER:
+    name: Utente del broker locale
+    description: Esempio mqtt_forwarder. Mosquitto su Home Assistant richiede sia l’utente sia la password.
+  LOCAL_PASS:
+    name: Password del broker locale
+    description: Inserisci la password dell’utente MQTT locale. Compila insieme utente e password.
+  TEST_BROKER:
+    name: Broker di test
+    description: >-
+      Esempio nome-del-mac.local per shiftr.io Desktop. Compila l’host per usare i campi TEST.
+      Le installazioni aggiornate possono usare ancora i valori EXTERNAL già salvati se questo campo è vuoto.
+  TEST_PORT:
+    name: Porta del broker di test
+    description: Esempio 1883 per shiftr.io Desktop. Si applica quando compili il broker di test.
+  TEST_USER:
+    name: Utente del broker di test
+    description: Se il broker di test richiede credenziali, compila anche la password. Per un broker anonimo lascia entrambi i campi vuoti.
+  TEST_PASS:
+    name: Password del broker di test
+    description: Inserisci la password insieme all’utente di test quando il broker richiede l’autenticazione.
+  PRODUCTION_BROKER:
+    name: Nome host di Azure IoT Hub
+    description: Esempio nome-hub.azure-devices.net. Inserisci il nome host classico o quello del dispositivo. Lascia vuoto per disattivare Azure IoT Hub.
+  IOTHUB_DEVICE_ID:
+    name: ID dispositivo Azure IoT Hub
+    description: Esempio gateway-01. Deve corrispondere al dispositivo registrato in Azure. Se vuoto, usa l’ID gateway.
+  PRODUCTION_CA_FILE:
+    name: File della CA aggiuntiva per Azure IoT Hub
+    description: Esempio /config/broker-ca.pem per una CA privata. Lascia vuoto per usare le CA di sistema.
+  PRODUCTION_CERT_FILE:
+    name: Certificato client di produzione
+    description: Esempio /config/mqtt-client.pem. Compila insieme alla chiave privata. Entrambi sono obbligatori quando imposti il nome host di Azure IoT Hub.
+  PRODUCTION_KEY_FILE:
+    name: Chiave privata di produzione
+    description: Esempio /config/mqtt-client-key.pem. Deve corrispondere al certificato client. Se è cifrata, compila anche la passphrase.
+  PRODUCTION_KEY_PASSWORD:
+    name: Passphrase della chiave privata
+    description: Compila solo se hai configurato una chiave privata PEM cifrata.

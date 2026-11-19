@@ -1,0 +1,45 @@
+name: Zigbee2MQTT Forwarder
+description: Forwards telemetry to Azure IoT Hub and to an optional MQTT test broker.
+version: "2.0.1"
+slug: zigbee2mqtt_forwarder
+arch:
+  - aarch64
+  - amd64
+startup: application
+# Allow users to configure the brokers before enabling automatic startup.
+boot: manual
+map:
+  - type: app_config
+    # Prevent accidental changes to PEM files from inside the container.
+    read_only: true
+options:
+  LOCAL_BROKER: core-mosquitto
+  LOCAL_PORT: 1883
+  LOCAL_USER: ""
+  LOCAL_PASS: ""
+  TEST_BROKER: ""
+  TEST_PORT: 1883
+  TEST_USER: ""
+  TEST_PASS: ""
+  PRODUCTION_BROKER: ""
+  IOTHUB_DEVICE_ID: ""
+  PRODUCTION_CA_FILE: ""
+  PRODUCTION_CERT_FILE: ""
+  PRODUCTION_KEY_FILE: ""
+  PRODUCTION_KEY_PASSWORD: ""
+schema:
+  GATEWAY_ID: "str(1,)"
+  LOCAL_BROKER: "str(1,)"
+  LOCAL_PORT: "int(1,65535)"
+  LOCAL_USER: "str?"
+  LOCAL_PASS: "password?"
+  TEST_BROKER: "str?"
+  TEST_PORT: "int(1,65535)"
+  TEST_USER: "str?"
+  TEST_PASS: "password?"
+  PRODUCTION_BROKER: "str?"
+  IOTHUB_DEVICE_ID: "str?"
+  PRODUCTION_CA_FILE: "str?"
+  PRODUCTION_CERT_FILE: "str?"
+  PRODUCTION_KEY_FILE: "str?"
+  PRODUCTION_KEY_PASSWORD: "password?"

@@ -1,0 +1,3 @@
+azure-iot-device==2.14.0
+# The Azure IoT Device SDK uses Paho's 1.x callback API.
+paho-mqtt==1.6.1
