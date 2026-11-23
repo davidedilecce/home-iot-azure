@@ -1,0 +1,12 @@
+{
+  "min_values": {
+    "/humidity": 30,
+    "/temperature": 18
+  },
+  "max_values": {
+    "/voc": 2970,
+    "/humidity": 60,
+    "/temperature": 26
+  },
+  "alert_air_quality": ["poor", "unhealthy", "out_of_range"]
+}

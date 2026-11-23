@@ -1,0 +1,21 @@
+{
+  "key": "air_quality_sensor",
+  "value": {
+    "air_quality": "excellent",
+    "battery": 100,
+    "battery_low": false,
+    "humidity": 76.5,
+    "linkquality": 212,
+    "temperature": 22.3,
+    "update": {
+      "installed_version": 262145,
+      "latest_release_notes": null,
+      "latest_source": "https://raw.githubusercontent.com/Koenkk/zigbee-OTA/master/images/Develco/AirQualitySensor_4.0.3.zigbee",
+      "latest_version": 262147,
+      "state": "available"
+    },
+    "voc": 203,
+    "voltage": 3100
+  },
+  "timestamp": "2026-11-23T22:12:14.002899"
+}

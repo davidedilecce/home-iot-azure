@@ -10,8 +10,7 @@ CREATE TABLE IF NOT EXISTS home_iot.telemetry
     sequence_number UInt64,
     source_timestamp String,
     value_type LowCardinality(String),
-    value_json String,
-    value_number Nullable(Float64)
+    value_json String
 )
 ENGINE = ReplacingMergeTree
 ORDER BY (gateway_id, sensor_key, field_path, event_time, received_at, sequence_number);

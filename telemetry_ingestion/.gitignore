@@ -1,0 +1,5 @@
+local.settings.json
+worker.env
+.venv/
+.python_packages/
+__pycache__/

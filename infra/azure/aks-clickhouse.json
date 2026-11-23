@@ -1,0 +1,154 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "clusterName": {
+      "type": "string",
+      "defaultValue": "home-iot-clickhouse"
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "northeurope"
+    },
+    "kubernetesVersion": {
+      "type": "string",
+      "defaultValue": "1.36.5"
+    },
+    "nodeVmSize": {
+      "type": "string",
+      "defaultValue": "Standard_EC4as_v5"
+    },
+    "aksAdminPrincipalId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Optional Microsoft Entra user object ID to grant Azure Kubernetes Service RBAC Cluster Admin access on a new cluster."
+      }
+    }
+  },
+  "variables": {
+    "clusterId": "[resourceId('Microsoft.ContainerService/managedClusters', parameters('clusterName'))]",
+    "clusterAdminRoleId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b1ff04bb-8a4e-4dc4-8eb5-8693973ce19b')]",
+    "maintenanceSchedules": [
+      "aksManagedAutoUpgradeSchedule",
+      "aksManagedNodeOSUpgradeSchedule"
+    ]
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ContainerService/managedClusters",
+      "apiVersion": "2026-05-01",
+      "name": "[parameters('clusterName')]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Base",
+        "tier": "Free"
+      },
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "kubernetesVersion": "[parameters('kubernetesVersion')]",
+        "dnsPrefix": "[format('{0}-dns', parameters('clusterName'))]",
+        "enableRBAC": true,
+        "disableLocalAccounts": true,
+        "aadProfile": {
+          "managed": true,
+          "enableAzureRBAC": true
+        },
+        "autoUpgradeProfile": {
+          "upgradeChannel": "patch",
+          "nodeOSUpgradeChannel": "NodeImage"
+        },
+        "agentPoolProfiles": [
+          {
+            "name": "agentpool",
+            "count": 1,
+            "enableAutoScaling": false,
+            "vmSize": "[parameters('nodeVmSize')]",
+            "osType": "Linux",
+            "osSKU": "Ubuntu",
+            "type": "VirtualMachineScaleSets",
+            "mode": "System",
+            "maxPods": 110,
+            "enableNodePublicIP": false
+          }
+        ],
+        "apiServerAccessProfile": {
+          "enablePrivateCluster": false
+        },
+        "networkProfile": {
+          "loadBalancerSku": "Standard",
+          "networkPlugin": "azure",
+          "networkPluginMode": "overlay",
+          "networkPolicy": "none"
+        },
+        "securityProfile": {
+          "imageCleaner": {
+            "enabled": true,
+            "intervalHours": 168
+          },
+          "workloadIdentity": {
+            "enabled": true
+          }
+        },
+        "oidcIssuerProfile": {
+          "enabled": true
+        },
+        "nodeProvisioningProfile": {
+          "mode": "Manual"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ContainerService/managedClusters/maintenanceConfigurations",
+      "apiVersion": "2026-05-01",
+      "name": "[format('{0}/{1}', parameters('clusterName'), variables('maintenanceSchedules')[copyIndex()])]",
+      "copy": {
+        "name": "maintenanceSchedule",
+        "count": "[length(variables('maintenanceSchedules'))]"
+      },
+      "dependsOn": [
+        "[variables('clusterId')]"
+      ],
+      "properties": {
+        "maintenanceWindow": {
+          "schedule": {
+            "weekly": {
+              "intervalWeeks": 1,
+              "dayOfWeek": "Sunday"
+            }
+          },
+          "durationHours": 8,
+          "utcOffset": "+00:00",
+          "startTime": "00:00"
+        }
+      }
+    },
+    {
+      "condition": "[not(empty(parameters('aksAdminPrincipalId')))]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[format('Microsoft.ContainerService/managedClusters/{0}', parameters('clusterName'))]",
+      "name": "[guid(variables('clusterId'), parameters('aksAdminPrincipalId'), variables('clusterAdminRoleId'))]",
+      "dependsOn": [
+        "[variables('clusterId')]"
+      ],
+      "properties": {
+        "roleDefinitionId": "[variables('clusterAdminRoleId')]",
+        "principalId": "[parameters('aksAdminPrincipalId')]",
+        "principalType": "User"
+      }
+    }
+  ],
+  "outputs": {
+    "clusterId": {
+      "type": "string",
+      "value": "[variables('clusterId')]"
+    },
+    "controlPlaneFqdn": {
+      "type": "string",
+      "value": "[reference(variables('clusterId'), '2026-05-01').fqdn]"
+    }
+  }
+}

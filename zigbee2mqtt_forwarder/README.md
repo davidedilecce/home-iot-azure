@@ -1,6 +1,6 @@
 # Zigbee2MQTT Forwarder for Home Assistant OS
 
-The forwarder reads telemetry from Zigbee2MQTT through Mosquitto. It can send the same event to Azure IoT Hub for production and to an MQTT broker for testing, such as shiftr.io Desktop on a Mac.
+The Zigbee coordinator on the Raspberry Pi receives sensor readings. Zigbee2MQTT publishes them to Mosquitto over local MQTT, typically on TCP 1883. The forwarder can send the same event to Azure IoT Hub and to an MQTT test broker, such as shiftr.io Desktop on a Mac.
 
 ```text
 Zigbee2MQTT → Mosquitto on Home Assistant → Zigbee2MQTT Forwarder
@@ -9,6 +9,8 @@ Zigbee2MQTT → Mosquitto on Home Assistant → Zigbee2MQTT Forwarder
 ```
 
 The local add-on supports 64-bit ARM and x86 installations of Home Assistant OS. If you are migrating from the `zigbee2mqtt-forwarder` Docker container, keep it available until you have tested the add-on.
+
+See the [project architecture](../README.md#architecture) for the Azure consumers and the [example payloads](../docs/payload_examples/) for the JSON sent by the forwarder.
 
 ## 1. Copy and install the add-on
 

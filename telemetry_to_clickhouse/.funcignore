@@ -1,7 +1,0 @@
-.gitignore
-.venv/
-__pycache__/
-local.settings.json
-local.settings.example.json
-README.md
-schema.sql

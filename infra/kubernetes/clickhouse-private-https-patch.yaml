@@ -1,0 +1,23 @@
+spec:
+  template:
+    spec:
+      containers:
+        - name: clickhouse
+          ports:
+            - name: https
+              containerPort: 8443
+          volumeMounts:
+            - name: https-config
+              mountPath: /etc/clickhouse-server/config.d/https.xml
+              subPath: https.xml
+              readOnly: true
+            - name: https-tls
+              mountPath: /run/secrets/clickhouse-tls
+              readOnly: true
+      volumes:
+        - name: https-config
+          configMap:
+            name: clickhouse-https
+        - name: https-tls
+          secret:
+            secretName: clickhouse-tls

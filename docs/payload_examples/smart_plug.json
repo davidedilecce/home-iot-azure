@@ -1,0 +1,20 @@
+{
+  "key": "smart_plug_sensor",
+  "value": {
+    "ac_frequency": 49.98,
+    "current": 0,
+    "device_temperature": 31,
+    "linkquality": 248,
+    "power": 0,
+    "state": "ON",
+    "update": {
+      "installed_version": 199694,
+      "latest_release_notes": null,
+      "latest_source": "https://raw.githubusercontent.com/Koenkk/zigbee-OTA/master/images/Develco/ZR_Smartplug_SSIG_3.12.16.zigbee",
+      "latest_version": 199696,
+      "state": "available"
+    },
+    "voltage": 227.71
+  },
+  "timestamp": "2026-11-23T22:06:10.650550"
+}

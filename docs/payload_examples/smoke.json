@@ -1,0 +1,27 @@
+{
+  "key": "smoke_sensor",
+  "value": {
+    "alarm": true,
+    "battery": null,
+    "battery_low": false,
+    "enrolled": true,
+    "fault": false,
+    "ias_cie_address": "0x00212effff081c51",
+    "linkquality": 255,
+    "max_duration": 240,
+    "reliability": "no_fault_detected",
+    "restore_reports": true,
+    "smoke": false,
+    "supervision_reports": true,
+    "temperature": 22.12,
+    "test": false,
+    "update": {
+      "installed_version": 262150,
+      "latest_version": 262153,
+      "state": "available"
+    },
+    "voltage": null,
+    "zone_id": 23
+  },
+  "timestamp": "2026-11-23T22:51:41.930198"
+}

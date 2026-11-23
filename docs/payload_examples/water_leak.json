@@ -1,0 +1,20 @@
+{
+  "key": "water_leak_sensor",
+  "value": {
+    "battery": 100,
+    "battery_low": false,
+    "linkquality": 204,
+    "tamper": false,
+    "temperature": 21.18,
+    "update": {
+      "installed_version": 262147,
+      "latest_release_notes": null,
+      "latest_source": "https://raw.githubusercontent.com/Koenkk/zigbee-OTA/master/images/Develco/WaterLeakDetector_4.0.5.zigbee",
+      "latest_version": 262149,
+      "state": "available"
+    },
+    "voltage": 3000,
+    "water_leak": false
+  },
+  "timestamp": "2026-11-23T22:06:25.052178"
+}
