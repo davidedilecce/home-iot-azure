@@ -3,4 +3,7 @@
 !alarm_detector/air_quality_thresholds.json
 !alarm_detector/requirements.txt
 !alarm_detector/schema.sql
-!utils/*.py
+!domain/**
+!services/**
+!utils/**
+**/__pycache__/

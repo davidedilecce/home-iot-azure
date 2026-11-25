@@ -11,6 +11,7 @@ An end-to-end home IoT pipeline that sends Zigbee readings from a Raspberry Pi t
 3. **Telemetry ingestion** writes one row per scalar reading to `home_iot.telemetry` in ClickHouse over HTTPS on TCP 8443. The deployed ingestion service runs in the Container Apps environment, and ClickHouse runs on AKS. The two virtual networks are connected through Azure VNet peering.
 4. **Alarm detection** checks air-quality limits and sensor alarm flags. It records alarms in `public.alarms` in Azure PostgreSQL over TLS on TCP 5432 using private networking. An alarm can be `open`, `acknowledged`, or `closed`. The database permits one active alarm per gateway and type.
 5. **Telemetry inquiry** exposes a GET endpoint that reads the latest stored measurements for a gateway from ClickHouse over HTTPS.
+6. **Alarms API** lists alarms from PostgreSQL and lets operators acknowledge or close them over HTTPS.
 
 ## Components
 
@@ -20,6 +21,7 @@ An end-to-end home IoT pipeline that sends Zigbee readings from a Raspberry Pi t
 | Telemetry ingestion | Reads consumer group `clickhouse` and updates checkpoints in `telemetry-checkpoints` |
 | Alarm detector | Reads consumer group `alarms-detector` and updates checkpoints in `alarms-checkpoints` |
 | [Telemetry inquiry](telemetry_inquiry/README.md) | Returns the latest reading per measurement for a gateway |
+| [Alarms API](alarms_api/README.md) | Lists, retrieves, acknowledges, and closes PostgreSQL alarms |
 | Azure infrastructure | Provisions IoT Hub and AKS, with Kubernetes manifests for ClickHouse |
 
 

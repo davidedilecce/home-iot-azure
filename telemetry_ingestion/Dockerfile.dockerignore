@@ -1,6 +1,6 @@
 *
 !telemetry_ingestion/requirements.txt
 !telemetry_ingestion/telemetry_ingestion.py
-!certs/clickhouse-ca.crt
+!domain/**
 !utils/**
 **/__pycache__/

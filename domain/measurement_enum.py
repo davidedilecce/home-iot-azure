@@ -1,0 +1,22 @@
+from enum import StrEnum
+
+class MeasurementEnum(StrEnum):
+    AC_FREQUENCY = "ac_frequency"
+    AIR_QUALITY = "air_quality"
+    ALARM = "alarm"
+    BATTERY = "battery"
+    BATTERY_LOW = "battery_low"
+    CURRENT = "current"
+    DEVICE_TEMPERATURE = "device_temperature"
+    FAULT = "fault"
+    HUMIDITY = "humidity"
+    LINKQUALITY = "linkquality"
+    POWER = "power"
+    RELIABILITY = "reliability"
+    SMOKE = "smoke"
+    STATE = "state"
+    TAMPER = "tamper"
+    TEMPERATURE = "temperature"
+    VOC = "voc"
+    VOLTAGE = "voltage"
+    WATER_LEAK = "water_leak"

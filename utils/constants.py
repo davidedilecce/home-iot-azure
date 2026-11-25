@@ -1,0 +1,1 @@
+API_HEADER_NAME = "x-functions-key"

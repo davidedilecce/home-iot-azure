@@ -1,15 +1,16 @@
 FROM python:3.13-slim-bookworm
 
-ENV PYTHONUNBUFFERED=1 \
-    CLICKHOUSE_CA_CERT=clickhouse-ca.crt
+ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 COPY telemetry_inquiry/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-RUN mkdir -p /app/telemetry_inquiry
-COPY --chmod=0644 telemetry_inquiry/telemetry_inquiry.py certs/clickhouse-ca.crt ./telemetry_inquiry/
-COPY utils/clickhouse_client.py ./utils/
+COPY telemetry_inquiry/telemetry_inquiry.py ./telemetry_inquiry/
+COPY domain/ ./domain/
+COPY utils/ ./utils/
+COPY services/ ./services/
+RUN chmod 0644 utils/clickhouse-ca.crt
 
 USER 10001:10001
 EXPOSE 8000

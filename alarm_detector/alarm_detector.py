@@ -14,18 +14,21 @@ if __name__ == "__main__" and not __package__:
     # VS Code's Run Python File starts here without the repository on the import path.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from alarm_detector.postgres import Alarm, initialize_schema, save_alarms
 from utils.air_quality_values import AirQualityValues
+from services.alarms_service import initialize_schema, save_alarms
 from utils.sensors import Sensor
 from utils.telemetry_payload_utils import get_event_time, parse_json_with_decimal, scalar_fields
+from alarm_detector.new_alarm_dto import NewAlarmDto
+
+logger = logging.getLogger(__name__)
 
 THRESHOLDS_FILE = Path(__file__).with_name("air_quality_thresholds.json")
+SCHEMA_FILE = Path(__file__).with_name("schema.sql")
 MONITORED_SENSORS = {
     Sensor.AIR_QUALITY_SENSOR.value,
     Sensor.SMOKE_SENSOR.value,
     Sensor.WATER_LEAK_SENSOR.value,
 }
-
 
 def load_thresholds(path):
     config = parse_json_with_decimal(path.read_text(encoding="utf-8"))
@@ -101,7 +104,7 @@ async def process_batch(partition, events, ranges, alert_statuses, postgres_dsn)
     if not events:
         return
 
-    logging.info("Received %d events from partition %s", len(events), partition.partition_id)
+    logger.debug("Received %d events from partition %s", len(events), partition.partition_id)
     alarms = []
     for event in events:
         try:
@@ -140,7 +143,7 @@ async def process_batch(partition, events, ranges, alert_statuses, postgres_dsn)
 
             for alarm_type, value in detected:
                 alarms.append(
-                    Alarm(
+                    NewAlarmDto(
                         gateway_id=gateway_id,
                         sensor_key=sensor_key,
                         alarm_type=alarm_type,
@@ -153,15 +156,26 @@ async def process_batch(partition, events, ranges, alert_statuses, postgres_dsn)
                 )
 
         except (ValueError, RecursionError, InvalidOperation) as error:
-            logging.warning(
+            logger.error(
                 "Skipping malformed telemetry in partition %s at sequence %s (%s)",
                 partition.partition_id,
                 event.sequence_number,
                 error,
             )
 
-    for alarm_id, alarm in await save_alarms(postgres_dsn, alarms):
-        logging.warning(
+    try:
+        opened = await save_alarms(postgres_dsn, alarms)
+    except Exception as error:
+        logger.error(
+            "Failed to persist %d alarm candidates from partition %s (%s)",
+            len(alarms),
+            partition.partition_id,
+            type(error).__name__,
+        )
+        raise
+
+    for alarm_id, alarm in opened:
+        logger.info(
             "Opened alarm %s (%s) from sensor %s on gateway %s at %s with value %s",
             alarm_id,
             alarm.alarm_type,
@@ -172,23 +186,56 @@ async def process_batch(partition, events, ranges, alert_statuses, postgres_dsn)
         )
 
     # Replay the batch if the database transaction fails.
-    await partition.update_checkpoint(events[-1])
+    last_event = events[-1]
+    try:
+        await partition.update_checkpoint(last_event)
+    except Exception as error:
+        logger.error(
+            "Failed to save checkpoint for partition %s at sequence %s (%s)",
+            partition.partition_id,
+            last_event.sequence_number,
+            type(error).__name__,
+        )
+        raise
+
+    if alarms:
+        logger.info(
+            "Checkpoint saved for partition %s at sequence %s after processing %d events "
+            "(%d alarms opened, %d candidates already active or recorded)",
+            partition.partition_id,
+            last_event.sequence_number,
+            len(events),
+            len(opened),
+            len(alarms) - len(opened),
+        )
 
 
 async def main():
+    logger.info("Starting alarm detector")
     ranges, alert_statuses = load_thresholds(THRESHOLDS_FILE)
+    logger.info(
+        "Loaded %d air-quality threshold ranges and %d alert statuses from %s",
+        len(ranges),
+        len(alert_statuses),
+        THRESHOLDS_FILE.name,
+    )
+
     postgres_dsn = os.getenv("POSTGRES_DSN", "")
     if not postgres_dsn.strip():
         raise ValueError("POSTGRES_DSN must contain the PostgreSQL connection settings")
-    await initialize_schema(postgres_dsn)
+    logger.info("Initializing PostgreSQL alarm schema")
+    await initialize_schema(postgres_dsn, SCHEMA_FILE)
+    logger.info("PostgreSQL alarm schema is ready")
 
+    consumer_group = os.getenv("IOT_HUB_CONSUMER_GROUP", "alarms-detector")
+    checkpoint_container = os.getenv("CHECKPOINT_CONTAINER", "alarms-checkpoints")
     checkpoint_store = BlobCheckpointStore.from_connection_string(
         os.environ["CHECKPOINT_STORAGE_CONNECTION_STRING"],
-        container_name=os.getenv("CHECKPOINT_CONTAINER", "alarms-checkpoints"),
+        container_name=checkpoint_container,
     )
     consumer = EventHubConsumerClient.from_connection_string(
         os.environ["IOT_HUB_EVENTS"],
-        consumer_group=os.getenv("IOT_HUB_CONSUMER_GROUP", "alarms-detector"),
+        consumer_group=consumer_group,
         eventhub_name=os.getenv("IOT_HUB_EVENT_HUB_NAME") or None,
         checkpoint_store=checkpoint_store,
     )
@@ -204,7 +251,7 @@ async def main():
         loop.add_signal_handler(signum, request_stop)
 
     async def on_error(partition, error):
-        logging.warning(
+        logger.warning(
             "IoT Hub receiver error in partition %s (%s)",
             partition.partition_id if partition else "unknown",
             type(error).__name__,
@@ -228,7 +275,11 @@ async def main():
                 starting_position="-1",
             )
         )
-        logging.info("Listening to IoT Hub events")
+        logger.info(
+            "Listening to IoT Hub events in consumer group %s with checkpoints in %s",
+            consumer_group,
+            checkpoint_container,
+        )
         try:
             await asyncio.wait((receiver, stop), return_when=asyncio.FIRST_COMPLETED)
             if stop.done():
@@ -242,8 +293,14 @@ async def main():
             receiver.cancel()
             await asyncio.gather(receiver, return_exceptions=True)
 
+    logger.info("Alarm detector stopped")
+
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    logging.getLogger("azure").setLevel(logging.WARNING)
-    asyncio.run(main())
+    logging.getLogger("azure").setLevel(logging.INFO)
+    try:
+        asyncio.run(main())
+    except Exception:
+        logger.exception("Alarm detector stopped unexpectedly")
+        raise SystemExit(1) from None

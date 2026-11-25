@@ -3,15 +3,14 @@ import json
 import logging
 import os
 import signal
-from datetime import UTC, datetime
+from datetime import UTC
 from decimal import Decimal, InvalidOperation
-from pathlib import Path
 
 from azure.eventhub.aio import EventHubConsumerClient
 from azure.eventhub.extensions.checkpointstoreblobaio import BlobCheckpointStore
 
 from utils.clickhouse_client import create_clickhouse_client
-from utils.telemetry_payload_utils import reject_json_constant, parse_json_with_decimal, get_event_time, scalar_fields
+from utils.telemetry_payload_utils import parse_json_with_decimal, get_event_time, scalar_fields
 
 COLUMNS = (
     "gateway_id", "sensor_key", "field_path",
@@ -68,10 +67,6 @@ def telemetry_rows(event):
         )
         for path, value in scalar_fields(message["value"])
     ]
-
-
-def clickhouse_client():
-    return create_clickhouse_client(Path(__file__).resolve().parent)
 
 
 async def persist_batch(client, partition, events):
@@ -170,7 +165,7 @@ async def main(client):
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("azure").setLevel(logging.INFO)
-    client = clickhouse_client()
+    client = create_clickhouse_client()
     try:
         asyncio.run(main(client))
     finally:

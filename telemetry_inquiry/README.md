@@ -4,7 +4,7 @@
 
 ## API
 
-`GET /api/telemetry-inquiry`
+`GET /api/v1/telemetry`
 
 | Query parameter | Required | Description |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 Pass the configured `TELEMETRY_INQUIRY_API_KEY` value in the `x-functions-key` header. Missing or invalid keys return HTTP 401.
 
 ```sh
-curl -G 'https://YOUR_CONTAINER_APP_HOST/api/telemetry-inquiry' \
+curl -G 'https://YOUR_CONTAINER_APP_HOST/api/v1/telemetry' \
   -H "x-functions-key: $TELEMETRY_INQUIRY_API_KEY" \
   --data-urlencode 'gatewayId=gateway-1' \
   --data-urlencode 'measurement=temperature'
@@ -41,17 +41,16 @@ The response contains the latest stored value for each requested measurement. If
 
 The Container App needs access to the private ClickHouse HTTPS endpoint. Use a ClickHouse login with `SELECT` on `home_iot.telemetry`. Use [.env.example](.env.example) as the environment template. Configure `CLICKHOUSE_PASSWORD` and `TELEMETRY_INQUIRY_API_KEY` as Container App secrets, then reference them from their environment variables.
 
-Place the public ClickHouse CA certificate at `certs/clickhouse-ca.crt` in the repository root. The image uses the same local certificate as the ingestion image. Git ignores the certificate. Build from the repository root.
+Place the public ClickHouse CA certificate at `utils/clickhouse-ca.crt` in the repository root. The query API and ingestion worker use this shared copy by default. Git ignores the certificate. Build from the repository root.
 
 ```sh
 docker build --platform linux/amd64 -f telemetry_inquiry/Dockerfile -t telemetry-inquiry .
 ```
 
-Push the image to your registry and create a Container App named `telemetry-inquiry` in `cae-home-iot` or another environment that can reach ClickHouse. Leave **Optimize for Azure Functions** unchecked and enable HTTP ingress with target port **8000**. The image sets `CLICKHOUSE_CA_CERT=clickhouse-ca.crt`. [Container Apps ingress](https://learn.microsoft.com/azure/container-apps/ingress-how-to)
+Push the image to your registry and create a Container App named `telemetry-inquiry` in `cae-home-iot` or another environment that can reach ClickHouse. Leave **Optimize for Azure Functions** unchecked and enable HTTP ingress with target port **8000**. [Container Apps ingress](https://learn.microsoft.com/azure/container-apps/ingress-how-to)
 
-For local development, install [requirements.txt](requirements.txt) and export the settings from [.env.example](.env.example). From the repository root, point the API to the local copy of the CA and start it.
+For local development, install [requirements.txt](requirements.txt), export the settings from [.env.example](.env.example), and start the API from the repository root.
 
 ```sh
-export CLICKHOUSE_CA_CERT=../certs/clickhouse-ca.crt
 python -m uvicorn telemetry_inquiry.telemetry_inquiry:app --port 8000
 ```

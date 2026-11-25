@@ -2,5 +2,7 @@
 !telemetry_inquiry/Dockerfile
 !telemetry_inquiry/requirements.txt
 !telemetry_inquiry/telemetry_inquiry.py
-!certs/clickhouse-ca.crt
-!utils/clickhouse_client.py
+!domain/**
+!utils/**
+!services/**
+**/__pycache__/

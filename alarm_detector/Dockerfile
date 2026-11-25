@@ -8,6 +8,8 @@ COPY alarm_detector/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY alarm_detector/ ./alarm_detector/
+COPY domain/ ./domain/
+COPY services/ ./services/
 COPY utils/ ./utils/
 
 USER 10001:10001

@@ -18,7 +18,7 @@ Paths use JSON Pointer. A nested field can appear as `/zones/0/humidity`, and a 
 
 ## Prepare ClickHouse and IoT Hub
 
-1. Run [schema.sql](schema.sql) as a ClickHouse administrator. Create a dedicated writer such as `iot_ingest` and grant it `INSERT` and `SHOW COLUMNS` on `home_iot.telemetry`. Enable the [private HTTPS endpoint](../infra/azure/README.md#enable-private-https-for-clickhouse) and place its public CA certificate at `certs/clickhouse-ca.crt` in the repository root. Both ClickHouse containers build from this local certificate, which Git ignores.
+1. Run [schema.sql](schema.sql) as a ClickHouse administrator. Create a dedicated writer such as `iot_ingest` and grant it `INSERT` and `SHOW COLUMNS` on `home_iot.telemetry`. Enable the [private HTTPS endpoint](../infra/azure/README.md#enable-private-https-for-clickhouse) and place its public CA certificate at `utils/clickhouse-ca.crt` in the repository root. Both ClickHouse containers build from this local certificate, which Git ignores.
 2. In Azure, open the existing **IoT Hub → Built-in endpoints**. Create a consumer group called `clickhouse`. Select a shared access policy with **Service Connect** permissions and copy the **Event Hub-compatible endpoint** connection string and **Event Hub-compatible name**. [IoT Hub built-in endpoint](https://learn.microsoft.com/en-us/azure/iot-hub/iot-hub-devguide-messages-read-builtin)
 3. In an Azure Storage account reachable from the worker, create a private blob container named `telemetry-checkpoints`. The worker uses it to store offsets and partition ownership. [Event Hubs checkpoint store](https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-python-get-started-send)
 
@@ -31,7 +31,7 @@ registry_name='YOUR_ACR_NAME'
 login_server=$(az acr show --name "$registry_name" --query loginServer -o tsv)
 image="$login_server/telemetry-ingestion:YOUR_RELEASE_TAG"
 
-test -s certs/clickhouse-ca.crt &&
+test -s utils/clickhouse-ca.crt &&
   az acr login --name "$registry_name" &&
   docker build --platform linux/amd64 -f telemetry_ingestion/Dockerfile -t "$image" . &&
   docker push "$image"
@@ -50,7 +50,7 @@ Use [.env.example](.env.example) as the template. Give each consumer its own gro
 | `CHECKPOINT_CONTAINER` | `telemetry-checkpoints` |
 | `CLICKHOUSE_HOST` | Private ClickHouse IP matching the server certificate |
 | `CLICKHOUSE_PORT` | `8443` |
-| `CLICKHOUSE_CA_CERT` | `clickhouse-ca.crt` |
+| `CLICKHOUSE_CA_CERT` | Optional CA override. Defaults to `clickhouse-ca.crt`, resolved relative to `utils/`. |
 | `CLICKHOUSE_DATABASE` | `home_iot` |
 | `CLICKHOUSE_USER` | Dedicated ClickHouse writer |
 | `CLICKHOUSE_PASSWORD` | Password for that writer |

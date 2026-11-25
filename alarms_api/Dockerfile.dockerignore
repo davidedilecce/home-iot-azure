@@ -1,0 +1,9 @@
+*
+!alarms_api/Dockerfile
+!alarms_api/*.py
+!alarms_api/requirements.txt
+!alarm_detector/new_alarm_dto.py
+!domain/**
+!services/**
+!utils/**
+**/__pycache__/
