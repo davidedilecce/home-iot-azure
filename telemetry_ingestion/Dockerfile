@@ -9,7 +9,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY telemetry_ingestion/telemetry_ingestion.py ./telemetry_ingestion/
 COPY domain/ ./domain/
 COPY utils/ ./utils/
-RUN chmod 0644 utils/clickhouse-ca.crt
+RUN if [ -f utils/clickhouse-ca.crt ]; then chmod 0644 utils/clickhouse-ca.crt; fi
 
 USER 10001:10001
 CMD ["python", "-m", "telemetry_ingestion.telemetry_ingestion"]

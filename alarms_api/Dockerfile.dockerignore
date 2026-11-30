@@ -5,5 +5,5 @@
 !alarm_detector/new_alarm_dto.py
 !domain/**
 !services/**
-!utils/**
+!utils/*.py
 **/__pycache__/

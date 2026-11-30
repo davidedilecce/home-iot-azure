@@ -10,7 +10,7 @@ COPY telemetry_inquiry/telemetry_inquiry.py ./telemetry_inquiry/
 COPY domain/ ./domain/
 COPY utils/ ./utils/
 COPY services/ ./services/
-RUN chmod 0644 utils/clickhouse-ca.crt
+RUN if [ -f utils/clickhouse-ca.crt ]; then chmod 0644 utils/clickhouse-ca.crt; fi
 
 USER 10001:10001
 EXPOSE 8000

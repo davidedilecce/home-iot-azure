@@ -4,7 +4,7 @@ import re
 import signal
 import ssl
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from queue import Empty, Full, Queue
 from threading import Event, Thread
@@ -13,6 +13,7 @@ import paho.mqtt.client as mqtt
 from azure.iot.device import IoTHubDeviceClient, Message, X509, exceptions as azure_errors
 
 # Preserve the topic suffixes expected by existing MQTT consumers.
+ZIGBEE_TOPIC_PREFIX = "/config/zigbee2mqtt"
 TOPICS_TO_FORWARD = {
     "air_quality_sensor": "sensors/air_quality/get",
     "smart_plug_sensor": "sensors/smart_plug/get",
@@ -239,8 +240,9 @@ def forward_message(gateway_id, destinations, message):
             {
                 "key": entity_id,
                 "value": json.loads(message.payload),
-                "timestamp": datetime.now().isoformat(),
-            }
+                "timestamp": datetime.now(UTC).isoformat(),
+            },
+            allow_nan=False,
         )
     except (ValueError, RecursionError) as error:
         log("LOCAL", f"Invalid JSON message on {message.topic}: {error}")
@@ -262,7 +264,7 @@ def main():
         os.environ.get("LOCAL_BROKER", "localhost"),
         int(os.environ.get("LOCAL_PORT", 1883)),
         f"local_{os.getpid()}",
-        subscriptions=tuple(f"/config/zigbee2mqtt/{entity}" for entity in TOPICS_TO_FORWARD),
+        subscriptions=tuple(f"{ZIGBEE_TOPIC_PREFIX}/{entity}" for entity in TOPICS_TO_FORWARD),
     )
 
     def on_message(_client, _userdata, message):

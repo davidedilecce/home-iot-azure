@@ -1,116 +1,36 @@
 # Telemetry ingestion
 
-The [Python worker](telemetry_ingestion.py) reads the `messages/events` endpoint built into IoT Hub. It expands each `value` payload into one ClickHouse row per scalar and inserts the rows in a batch. The deployed worker runs in Azure Container Apps. ClickHouse runs on AKS and exposes a private HTTPS endpoint.
+This worker reads the built-in endpoint of Azure IoT Hub and writes one row per scalar in the payload's `value` to ClickHouse. Field paths use JSON Pointer, such as `/temperature` or `/zones/0/humidity`. The gateway ID comes from the connection metadata. If a message has no usable timestamp with a UTC offset, the worker uses the IoT Hub enqueue time.
 
-See the [telemetry payload examples](examples.md) for two MQTT messages traced from the Raspberry Pi to the ClickHouse rows.
+[MQTT-to-ClickHouse examples](examples.md)
 
-For example, `{"key":"air_quality_sensor","value":{"temperature":21.4,"battery":88,"alarm":false},"timestamp":"2026-11-19T15:42:00+01:00"}` produces three rows.
+## Setup
 
-| `sensor_key` | `field_path` | `value_type` | `value_json` |
-| --- | --- | --- | --- |
-| `air_quality_sensor` | `/temperature` | `number` | `21.4` |
-| `air_quality_sensor` | `/battery` | `number` | `88` |
-| `air_quality_sensor` | `/alarm` | `boolean` | `false` |
+1. Apply [schema.sql](schema.sql). Grant the worker's ClickHouse user `INSERT` and `SHOW COLUMNS` on `home_iot.telemetry`.
+2. Create an IoT Hub consumer group named `clickhouse` and a private Blob Storage container named `telemetry-checkpoints`.
+3. Use [.env.example](.env.example) to configure the worker. Set `IOT_HUB_EVENTS` to the Event Hubs-compatible connection string with Service Connect permissions. Set `IOT_HUB_EVENT_HUB_NAME` if the string has no `EntityPath`. Store the connection strings and password as secrets.
+4. For a private CA, bundle `utils/clickhouse-ca.crt` at build time or mount the PEM file and set `CLICKHOUSE_CA_CERT` to its path. A relative path resolves from `utils/`. The client uses its default trust bundle when neither option is set.
 
-Paths use JSON Pointer. A nested field can appear as `/zones/0/humidity`, and a scalar used as the entire `value` has an empty path. Explicit JSON `null` gets its own row. Empty arrays and objects have no scalar rows. `value_json` retains the JSON scalar, including text and booleans.
+## Run and verify
 
-`gateway_id` is the IoT Hub device ID. `received_at` is when IoT Hub enqueued the message. `event_time` uses the gateway timestamp if it includes a UTC offset and fits the ClickHouse timestamp range. With the current forwarder, the timestamp has no offset, so `event_time` uses `received_at` and `source_timestamp` preserves the original string.
+See the [Azure deployment guide](../infra/azure/README.md#deploy-the-container-apps) for the image and app settings. The worker needs at least one replica, no ingress, and network access to ClickHouse over HTTPS.
 
-## Prepare ClickHouse and IoT Hub
+For local development, install [requirements.txt](requirements.txt), export the environment settings, and run from the repository root.
 
-1. Run [schema.sql](schema.sql) as a ClickHouse administrator. Create a dedicated writer such as `iot_ingest` and grant it `INSERT` and `SHOW COLUMNS` on `home_iot.telemetry`. Enable the [private HTTPS endpoint](../infra/azure/README.md#enable-private-https-for-clickhouse) and place its public CA certificate at `utils/clickhouse-ca.crt` in the repository root. Both ClickHouse containers build from this local certificate, which Git ignores.
-2. In Azure, open the existing **IoT Hub → Built-in endpoints**. Create a consumer group called `clickhouse`. Select a shared access policy with **Service Connect** permissions and copy the **Event Hub-compatible endpoint** connection string and **Event Hub-compatible name**. [IoT Hub built-in endpoint](https://learn.microsoft.com/en-us/azure/iot-hub/iot-hub-devguide-messages-read-builtin)
-3. In an Azure Storage account reachable from the worker, create a private blob container named `telemetry-checkpoints`. The worker uses it to store offsets and partition ownership. [Event Hubs checkpoint store](https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-python-get-started-send)
-
-## Build and publish the worker image
-
-Run these commands from the repository root. Use a new tag for each release. [Azure Container Registry](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-get-started-docker-cli)
-
-```bash
-registry_name='YOUR_ACR_NAME'
-login_server=$(az acr show --name "$registry_name" --query loginServer -o tsv)
-image="$login_server/telemetry-ingestion:YOUR_RELEASE_TAG"
-
-test -s utils/clickhouse-ca.crt &&
-  az acr login --name "$registry_name" &&
-  docker build --platform linux/amd64 -f telemetry_ingestion/Dockerfile -t "$image" . &&
-  docker push "$image"
+```sh
+python -m telemetry_ingestion.telemetry_ingestion
 ```
 
-## Environment variables
-
-Use [.env.example](.env.example) as the template. Give each consumer its own group and checkpoint container. Store `IOT_HUB_EVENTS`, `CHECKPOINT_STORAGE_CONNECTION_STRING`, and `CLICKHOUSE_PASSWORD` as secrets.
-
-| Setting | Value |
-| --- | --- |
-| `IOT_HUB_EVENTS` | Event Hub-compatible connection string |
-| `IOT_HUB_EVENT_HUB_NAME` | Event Hub-compatible name. Optional if the string includes `EntityPath`. |
-| `IOT_HUB_CONSUMER_GROUP` | `clickhouse` |
-| `CHECKPOINT_STORAGE_CONNECTION_STRING` | Connection string for the checkpoint storage account |
-| `CHECKPOINT_CONTAINER` | `telemetry-checkpoints` |
-| `CLICKHOUSE_HOST` | Private ClickHouse IP matching the server certificate |
-| `CLICKHOUSE_PORT` | `8443` |
-| `CLICKHOUSE_CA_CERT` | Optional CA override. Defaults to `clickhouse-ca.crt`, resolved relative to `utils/`. |
-| `CLICKHOUSE_DATABASE` | `home_iot` |
-| `CLICKHOUSE_USER` | Dedicated ClickHouse writer |
-| `CLICKHOUSE_PASSWORD` | Password for that writer |
-
-## Deploy in Azure Container Apps
-
-1. Use an environment with access to the private ClickHouse load balancer on TCP 8443. The project uses `cae-home-iot` and reaches ClickHouse through VNet peering. See [Azure networking](../infra/azure/README.md#container-apps-and-private-networking).
-2. Update the deployed telemetry app to use the new image tag. For a fresh deployment, create a Container App named `telemetry-ingestion` with ingress disabled and at least one replica. [Container Apps scale settings](https://learn.microsoft.com/azure/container-apps/scale-app)
-3. Assign the environment variables above. Open **Monitoring → Log stream** and look for `Listening to IoT Hub telemetry` followed by an insert message.
-
-## Deploy the worker on AKS
-
-The Kubernetes manifest can run the worker in the ClickHouse cluster. When replacing a worker that uses the same consumer group and checkpoint container, stop that worker before deploying `telemetry-ingestion` so it can resume from the existing checkpoint.
-
-Grant the AKS kubelet identity access to pull the image. For a registry with **RBAC Registry Permissions**, run the following once. For an ABAC-enabled registry, assign **Container Registry Repository Reader** to the kubelet identity. [AKS and ACR integration](https://learn.microsoft.com/en-us/azure/aks/cluster-container-registry-integration)
-
-```bash
-az aks update --resource-group rg-home-iot --name home-iot-clickhouse \
-  --attach-acr "$registry_name"
-```
-
-Use the [AKS connection steps](../infra/azure/README.md#install-clickhouse-open-source-on-aks) to select the cluster. Copy [.env.example](.env.example) to `telemetry_ingestion/worker.env` and fill in the values. Enter one setting per line without shell quotes.
-
-Create the Kubernetes Secret and deploy one replica from the [deployment manifest](../infra/kubernetes/telemetry-ingestion.yaml).
-
-```bash
-kubectl -n clickhouse create secret generic telemetry-ingestion \
-  --from-env-file=telemetry_ingestion/worker.env \
-  --dry-run=client -o yaml | kubectl apply -f -
-
-kubectl set image --local -f infra/kubernetes/telemetry-ingestion.yaml \
-  worker="$image" -o yaml | kubectl apply -f -
-
-kubectl -n clickhouse rollout status deployment/telemetry-ingestion
-kubectl -n clickhouse logs -f deployment/telemetry-ingestion
-```
-
-After changing the Secret, run `kubectl -n clickhouse rollout restart deployment/telemetry-ingestion` to reload the environment variables.
-
-## Verify the rows
-
-Trigger a sensor update and check the worker log for `Inserted … telemetry values into ClickHouse`. Then query ClickHouse.
+Send a reading with the [gateway simulator](../zigbee2mqtt_forwarder/README.md#simulate-a-gateway). Look for `Inserted … telemetry values into ClickHouse` in the worker log and query the rows.
 
 ```sql
-SELECT gateway_id, sensor_key, field_path, event_time, value_type, value_json
+SELECT gateway_id, sensor_key, field_path, event_time, value_json
 FROM home_iot.telemetry FINAL
+WHERE gateway_id = 'YOUR_TEST_DEVICE_ID'
 ORDER BY received_at DESC
 LIMIT 20;
 ```
 
-For a numeric query, convert the stored value with `toFloat64OrNull`.
+The worker saves a checkpoint after a successful batch. Without a checkpoint it reads the oldest retained events. Use `FINAL` to collapse duplicate rows if a committed batch is replayed.
 
-```sql
-SELECT avg(toFloat64OrNull(value_json)) AS mean_temperature
-FROM home_iot.telemetry FINAL
-WHERE sensor_key = 'air_quality_sensor'
-  AND field_path = '/temperature'
-  AND value_type = 'number';
-```
-
-With no checkpoint in the configured blob container, the worker starts with the oldest messages still retained in IoT Hub. A failed insert leaves the checkpoint in place, so the worker resumes from the last saved offset at restart. A failed checkpoint after a successful insert can replay rows. Malformed payloads are logged by sequence number and skipped.
-
-`ReplacingMergeTree` uses the same sorting key when Azure delivers the same stream event again. `FINAL` collapses those copies at query time before background merges finish. Separate publications to IoT Hub get distinct stream sequence numbers and are stored as separate readings. [ReplacingMergeTree](https://clickhouse.com/docs/engines/table-engines/mergetree-family/replacingmergetree)
+An [optional AKS manifest](../infra/kubernetes/telemetry-ingestion.yaml) uses the same image. Set its image to your registry tag and create the `telemetry-ingestion` Kubernetes Secret from the worker environment. Stop the Container App worker before switching to the AKS worker with the same consumer group and checkpoint container.

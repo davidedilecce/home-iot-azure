@@ -1,47 +1,29 @@
 # Alarms API
 
-`alarms-api` is an Azure Container App that reads and updates `public.alarms` in PostgreSQL. The [alarm detector](../alarm_detector/README.md#postgresql) creates the table and opens alarms.
-
-## Endpoints
-
-Send the configured `ALARMS_API_KEY` in the `x-functions-key` header on every request.
+This API reads and updates alarms opened by the [alarm detector](../alarm_detector/README.md). Send `ALARMS_API_KEY` as the `x-functions-key` header.
 
 | Method and path | Result |
 | --- | --- |
-| `GET /api/v1/alarms?page=1` | Returns up to 20 alarms ordered by `eventTime` descending, then by ID descending. Omitting `page` returns the first page. The response contains `alarms`, `page`, and `nextPage`. Follow `nextPage` until it is `null`. |
-| `GET /api/v1/alarms/{alarm_id}` | Returns one alarm by its PostgreSQL ID. |
-| `PATCH /api/v1/alarms/{alarm_id}/acknowledge` | Sets `status` to `acknowledged` and records `acknowledgedAt` for an open alarm. |
-| `PATCH /api/v1/alarms/{alarm_id}/close` | Sets `status` to `closed` and records `closedAt` for an open or acknowledged alarm. |
+| `GET /api/v1/alarms?page=1` | Lists up to 20 alarms, newest first. Follow `nextPage` until it is `null`. |
+| `GET /api/v1/alarms/{id}` | Gets one alarm. |
+| `PATCH /api/v1/alarms/{id}/acknowledge` | Marks an open alarm acknowledged. |
+| `PATCH /api/v1/alarms/{id}/close` | Closes an open or acknowledged alarm. |
 
-Both PATCH endpoints have an empty request body and return the resulting alarm. Repeating a completed transition preserves its original timestamp. Acknowledging a closed alarm returns HTTP 409. An unknown ID returns 404, an invalid ID or page returns 422, a missing or incorrect API key returns 401, and a PostgreSQL failure returns 503.
+Both PATCH requests take an empty body and return the alarm. Repeating a transition preserves its original timestamp. Acknowledging a closed alarm returns 409. Missing or invalid credentials return 401, an unknown ID returns 404, invalid IDs or pages return 422, and PostgreSQL failures return 503.
 
 ```sh
-curl 'https://YOUR_CONTAINER_APP_HOST/api/v1/alarms' \
-  -H "x-functions-key: $ALARMS_API_KEY"
-
-curl -X PATCH 'https://YOUR_CONTAINER_APP_HOST/api/v1/alarms/123/acknowledge' \
+curl 'https://YOUR_APP_HOST/api/v1/alarms' -H "x-functions-key: $ALARMS_API_KEY"
+curl -X PATCH 'https://YOUR_APP_HOST/api/v1/alarms/123/acknowledge' \
   -H "x-functions-key: $ALARMS_API_KEY"
 ```
 
-## Configure and deploy
+## Run
 
-Use [.env.example](.env.example) to set `POSTGRES_DSN` and `ALARMS_API_KEY` as Container App secrets. The PostgreSQL login needs `SELECT` on `public.alarms` and `UPDATE` on `status`, `acknowledged_at`, and `closed_at`. The DSN uses the PostgreSQL hostname for TLS verification.
+Use [.env.example](.env.example) for the settings. Store the API key and `POSTGRES_DSN` as secrets. Use the PostgreSQL hostname for TLS verification. The API user needs `SELECT` on `public.alarms` and `UPDATE` on `status`, `acknowledged_at`, and `closed_at`.
 
-Build the image from the repository root and push it to the project's Azure Container Registry.
+Enable HTTP ingress on target port `8000` when [deploying to Azure](../infra/azure/README.md#deploy-the-container-apps). The app needs network access to PostgreSQL.
 
-```sh
-registry_name='YOUR_ACR_NAME'
-login_server=$(az acr show --name "$registry_name" --query loginServer -o tsv)
-image="$login_server/alarms-api:YOUR_RELEASE_TAG"
-
-az acr login --name "$registry_name" &&
-  docker build --platform linux/amd64 -f alarms_api/Dockerfile -t "$image" . &&
-  docker push "$image"
-```
-
-Create `alarms-api` in `cae-home-iot` so it can reach the same PostgreSQL server as the detector. Use registry authentication via the environment's managed identity and HTTP ingress targeting port `8000`. For clients outside the Container Apps environment, enable external ingress and use HTTPS. [Container Apps ingress](https://learn.microsoft.com/azure/container-apps/ingress) · [ACR image pulls with managed identity](https://learn.microsoft.com/azure/container-apps/managed-identity-image-pull)
-
-For local development, install [requirements.txt](requirements.txt), export the settings from [.env.example](.env.example), and run this command from the repository root with access to PostgreSQL.
+For local development, install [requirements.txt](requirements.txt), export the settings, and run from the repository root.
 
 ```sh
 python -m uvicorn alarms_api.alarms_api:app --port 8000

@@ -5,5 +5,5 @@
 !alarm_detector/schema.sql
 !domain/**
 !services/**
-!utils/**
+!utils/*.py
 **/__pycache__/

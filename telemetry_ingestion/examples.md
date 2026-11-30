@@ -4,7 +4,7 @@ A smart plug publishes its state, power, and energy. A water leak sensor publish
 
 ## MQTT messages on the Raspberry Pi
 
-Zigbee2MQTT publishes these example readings to Mosquitto. The forwarder takes the sensor name from the final segment of each topic. [Forwarder code](../zigbee2mqtt_forwarder/zigbee2mqtt_forwarder.py#L230)
+Zigbee2MQTT publishes these example readings to Mosquitto. The forwarder takes the sensor name from the final segment of each topic. [Forwarder code](../zigbee2mqtt_forwarder/zigbee2mqtt_forwarder.py)
 
 | MQTT topic | Message body |
 | --- | --- |
@@ -13,7 +13,7 @@ Zigbee2MQTT publishes these example readings to Mosquitto. The forwarder takes t
 
 ## Device messages sent to IoT Hub
 
-The forwarder puts the sensor name in `key`, the MQTT message body in `value`, and its current time in `timestamp`. It sends this JSON over MQTT with TLS to IoT Hub. The example clock uses Europe/Rome time. [Forwarder code](../zigbee2mqtt_forwarder/zigbee2mqtt_forwarder.py#L109)
+The forwarder puts the sensor name in `key`, the MQTT message body in `value`, and its current time in `timestamp`. It sends this JSON over MQTT with TLS to IoT Hub. The timestamp includes the UTC offset.
 
 ```json
 {
@@ -23,7 +23,7 @@ The forwarder puts the sensor name in `key`, the MQTT message body in `value`, a
     "power": 37.6,
     "energy": 1.24
   },
-  "timestamp": "2026-11-20T12:46:10.125000"
+  "timestamp": "2026-11-20T11:46:10.125000+00:00"
 }
 ```
 
@@ -34,7 +34,7 @@ The forwarder puts the sensor name in `key`, the MQTT message body in `value`, a
     "water_leak": false,
     "battery": 92
   },
-  "timestamp": "2026-11-20T12:46:11.250000"
+  "timestamp": "2026-11-20T11:46:11.250000+00:00"
 }
 ```
 
@@ -47,7 +47,7 @@ The [worker](telemetry_ingestion.py) reads from `messages/events`, the Event Hub
 | `gateway-01` | `smart_plug_sensor` | 1201 | `2026-11-20 11:46:10.280000` |
 | `gateway-01` | `water_leak_sensor` | 1202 | `2026-11-20 11:46:11.420000` |
 
-The worker keeps the message's `timestamp` in `source_timestamp`. The forwarder sends that timestamp without a UTC offset, so the worker uses the IoT Hub enqueue time for `event_time` as well as `received_at`.
+The worker keeps the message's `timestamp` in `source_timestamp`. It uses the timestamp for `event_time` when it includes a UTC offset. For older messages without an offset, the worker uses the IoT Hub enqueue time instead.
 
 ## Rows written to ClickHouse
 

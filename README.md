@@ -1,37 +1,47 @@
-# home-iot-azure
+# Home IoT on Azure
 
-An end-to-end home IoT pipeline that sends Zigbee readings from a Raspberry Pi to Azure. ClickHouse stores the telemetry history, while PostgreSQL stores alarms and their current state.
+Send Zigbee sensor readings to Azure IoT Hub over MQTT. Store telemetry in ClickHouse, detect alarms in PostgreSQL, and read both through HTTP APIs.
 
-## Architecture
+![Home IoT pipeline architecture](docs/architecture.png)
 
-![Home IoT architecture diagram showing Zigbee sensors, Home Assistant on a Raspberry Pi, Azure IoT Hub, the two containerized consumers, Blob Storage, PostgreSQL, and ClickHouse on AKS](docs/architecture.png)
-
-1. **Home Assistant on Raspberry Pi** receives air-quality, smoke, leak, and smart-plug readings through Zigbee2MQTT. Mosquitto carries the local MQTT traffic on TCP 1883. The forwarder publishes the readings to Azure IoT Hub using MQTT over TLS on TCP 8883 with X.509 device authentication. It can also send a copy to a local test broker.
-2. **Azure IoT Hub** exposes the telemetry stream through its built-in Event Hubs-compatible endpoint. The two consumers read the same stream independently using AMQP over TLS on TCP 5671. Each consumer saves its position in its own Azure Blob Storage container over HTTPS.
-3. **Telemetry ingestion** writes one row per scalar reading to `home_iot.telemetry` in ClickHouse over HTTPS on TCP 8443. The deployed ingestion service runs in the Container Apps environment, and ClickHouse runs on AKS. The two virtual networks are connected through Azure VNet peering.
-4. **Alarm detection** checks air-quality limits and sensor alarm flags. It records alarms in `public.alarms` in Azure PostgreSQL over TLS on TCP 5432 using private networking. An alarm can be `open`, `acknowledged`, or `closed`. The database permits one active alarm per gateway and type.
-5. **Telemetry inquiry** exposes a GET endpoint that reads the latest stored measurements for a gateway from ClickHouse over HTTPS.
-6. **Alarms API** lists alarms from PostgreSQL and lets operators acknowledge or close them over HTTPS.
-
-## Components
-
-| Component | What it does |
+| Component | Role |
 | --- | --- |
-| Zigbee2MQTT Forwarder | Bridges Home Assistant's Mosquitto broker to IoT Hub and an optional test broker |
-| Telemetry ingestion | Reads consumer group `clickhouse` and updates checkpoints in `telemetry-checkpoints` |
-| Alarm detector | Reads consumer group `alarms-detector` and updates checkpoints in `alarms-checkpoints` |
-| [Telemetry inquiry](telemetry_inquiry/README.md) | Returns the latest reading per measurement for a gateway |
-| [Alarms API](alarms_api/README.md) | Lists, retrieves, acknowledges, and closes PostgreSQL alarms |
-| Azure infrastructure | Provisions IoT Hub and AKS, with Kubernetes manifests for ClickHouse |
+| [Zigbee2MQTT forwarder](zigbee2mqtt_forwarder/README.md) | Forwards MQTT readings from Home Assistant or a simulated gateway. |
+| [Telemetry ingestion](telemetry_ingestion/README.md) | Writes one ClickHouse row per reading field. |
+| [Alarm detector](alarm_detector/README.md) | Opens PostgreSQL alarms when a reading violates a threshold or reports smoke or a leak. |
+| [Telemetry inquiry](telemetry_inquiry/README.md) | Serves the latest readings by gateway. |
+| [Alarms API](alarms_api/README.md) | Lists alarms and lets operators acknowledge or close them. |
 
+## Hosting and free allowances
 
-## Verify the pipeline
+The project deploys its two workers and two APIs as Python containers on Azure Container Apps under the Consumption plan. Each image starts its own Python process independently of the Azure Functions runtime. The Container Apps environment connects to ClickHouse and PostgreSQL over private networking.
 
-- **Gateway** — Trigger a sensor update and look for `[PRODUCTION] [PUBLISH]` in the Home Assistant add-on log.
-- **Telemetry** — Look for `Inserted … telemetry values into ClickHouse` and run the [telemetry query](telemetry_ingestion/README.md#verify-the-rows).
-- **Alarms** — Send an out-of-range reading from a test device. Check for `Opened alarm` and query [the corresponding PostgreSQL row](alarm_detector/README.md#verify-the-deployment). A repeated reading leaves one active alarm for that gateway and type.
+IoT Hub F1 and the Container Apps monthly free grant are separate allowances. Usage beyond those allowances and resources such as AKS and PostgreSQL can incur charges. [Container Apps billing](https://learn.microsoft.com/azure/container-apps/billing)
 
-The [example sensor payloads](docs/payload_examples/) show the JSON received by both consumers. The [ClickHouse examples](telemetry_ingestion/examples.md) trace individual MQTT messages through to database rows.
+## Build the apps
+
+Clone the repository and run these commands from its root. Docker builds the four Azure Container Apps for Linux AMD64. Use your own registry and an unused tag when [deploying to Azure](infra/azure/README.md).
+
+```sh
+docker build --platform linux/amd64 -f telemetry_ingestion/Dockerfile -t telemetry-ingestion .
+docker build --platform linux/amd64 -f alarm_detector/Dockerfile -t alarm-detector .
+docker build --platform linux/amd64 -f telemetry_inquiry/Dockerfile -t telemetry-inquiry .
+docker build --platform linux/amd64 -f alarms_api/Dockerfile -t alarms-api .
+```
+
+Each app has an `.env.example` with its runtime settings. For a private ClickHouse CA, place the public CA certificate at `utils/clickhouse-ca.crt` before building both telemetry images, or mount it and set `CLICKHOUSE_CA_CERT` at runtime.
+
+## Test without a Raspberry Pi
+
+Follow the [gateway simulation guide](zigbee2mqtt_forwarder/README.md#simulate-a-gateway) to publish four [example sensor payloads](docs/payload_examples/) through Mosquitto and the real forwarder. With Azure configured, check the test gateway in the [telemetry API](telemetry_inquiry/README.md) and run the `alarms` scenario to test the [alarm endpoints](alarms_api/README.md).
+
+Run the local test suite from the repository root with Python 3.13 in a virtual environment.
+
+```sh
+python -m pip install -r telemetry_ingestion/requirements.txt \
+  -r alarm_detector/requirements.txt -r zigbee2mqtt_forwarder/requirements.txt
+python -m unittest discover -s tests -v
+```
 
 ## License
 

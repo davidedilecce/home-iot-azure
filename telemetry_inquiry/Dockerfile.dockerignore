@@ -3,6 +3,7 @@
 !telemetry_inquiry/requirements.txt
 !telemetry_inquiry/telemetry_inquiry.py
 !domain/**
-!utils/**
+!utils/*.py
+!utils/clickhouse-ca.crt
 !services/**
 **/__pycache__/
